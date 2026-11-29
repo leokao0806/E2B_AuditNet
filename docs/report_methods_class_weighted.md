@@ -41,14 +41,48 @@ selected model predicts CB513.
 
 ## Results
 
-*To fill in from `outputs/role4/results.md` after the run.*
+The run used a Colab T4 GPU (about 37 s per epoch). All values are
+percentages over residues where `valid_mask` is true; G→H is the share of true
+G residues predicted as H.
 
-| Model | Partition | Q8 | Q3 | G precision | G recall | G F1 | H F1 | G→H |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Role 3 baseline | Validation | 77.63 | 86.94 | 52.96 | 45.51 | 48.95 | 91.26 | 19.13 |
-| Class-weighted, β = … | Validation | | | | | | | |
-| Role 3 baseline | CB513 | 75.35 | 86.44 | 46.37 | 47.64 | 47.00 | 91.22 | 17.95 |
-| Class-weighted, β = … | CB513 | | | | | | | |
+**Validation (−1) sweep**
+
+| Model | Best epoch | Q8 | Q3 | Macro F1 | G precision | G recall | G F1 | H F1 | G→H |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Role 3 baseline (β = 0) | — | 77.63 | 86.94 | 59.91 | 52.96 | 45.51 | 48.95 | 91.26 | 19.13 |
+| β = 0.25 | 2 | 77.02 | 86.94 | 60.06 | 51.01 | 46.74 | 48.78 | 91.26 | 16.60 |
+| β = 0.5 | 2 | 75.91 | 86.45 | 59.32 | 41.75 | 54.59 | 47.31 | 90.92 | 12.15 |
+| β = 1 | 2 | 69.65 | 82.88 | 52.57 | 29.32 | 68.05 | 40.98 | 88.08 | 5.92 |
+
+Only β = 0.25 stayed within 1 point of the baseline's validation Q8, so it was
+selected (`constraint_met: true`).
+
+**CB513 (−2), selected setting**
+
+| Model | Q8 | Q3 | Macro F1 | G precision | G recall | G F1 | H F1 | G→H |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Role 3 baseline | 75.35 | 86.44 | 58.81 | 46.37 | 47.64 | 47.00 | 91.22 | 17.95 |
+| Class-weighted (β = 0.25) | 74.70 | 86.36 | 59.04 | 45.49 | 48.55 | 46.97 | 91.07 | 15.20 |
+
+**Interpretation.** Class weighting did not improve G F1 at any strength. On
+validation every weighted setting scored below the unweighted baseline
+(48.78, 47.31 and 40.98 vs. 48.95). Increasing β moved the model along a
+precision–recall trade-off: G recall rose from 45.5% to 68.1% and the share of
+G residues predicted as H fell from 19.1% to 5.9%, but G precision fell from
+53.0% to 29.3% and Q8 from 77.63% to 69.65%. The weights shift the decision
+threshold towards G rather than improving the separation of G from H. On
+CB513 the selected β = 0.25 leaves G F1 unchanged (46.97% vs. 47.00%) and
+lowers G→H confusion from 17.95% to 15.20%, at a cost of 0.65 points of Q8.
+This matches the observation from ShuffleNet-SS that global loss reweighting
+gives inconsistent minority-class gains, and supports a targeted H/G correction
+such as the Role 5 specialist.
+
+In every run the class-weighted validation loss was lowest at epoch 2 and rose
+afterwards while training loss kept falling, so early stopping ended training
+at epoch 6 (patience 4). Training was stopped by overfitting, not by the epoch
+limit. Validation Q8 and G recall fluctuate between epochs at this learning
+rate; the checkpoint was chosen by validation loss, as for Role 3, not by G
+metrics.
 
 ## Prediction handoff (for Role 6)
 
