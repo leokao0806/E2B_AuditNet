@@ -48,9 +48,19 @@ class BaselineModel(nn.Module):
         return self.classifier(self.dropout(encoded))
 
 
-def masked_loss(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-    """Mean cross-entropy over ordered, labelled residues only."""
-    return F.cross_entropy(logits.transpose(1, 2), target, ignore_index=IGNORE_INDEX)
+def masked_loss(logits: torch.Tensor, target: torch.Tensor,
+                class_weights: torch.Tensor | None = None) -> torch.Tensor:
+    """Mean cross-entropy over ordered, labelled residues only.
+
+    With ``class_weights`` (shape [8], Q8 order) this is the weighted mean
+    ``sum(w[y_i] * loss_i) / sum(w[y_i])`` over valid residues (Role 4).
+    """
+    if class_weights is not None:
+        class_weights = class_weights.to(device=logits.device, dtype=torch.float32)
+        # Autocast may produce fp16 logits; the weighted loss is computed in fp32.
+        logits = logits.float()
+    return F.cross_entropy(logits.transpose(1, 2), target, weight=class_weights,
+                           ignore_index=IGNORE_INDEX)
 
 
 def confusion_metrics(confusion: torch.Tensor) -> dict:
@@ -86,11 +96,16 @@ def _update_confusion(confusion: torch.Tensor, batch: dict, logits: torch.Tensor
     confusion += torch.bincount(truth * 8 + pred, minlength=64).reshape(8, 8)
 
 
-def run_epoch(model: BaselineModel, loader, device: torch.device, optimizer=None, scaler=None) -> dict:
-    """Train or score one pass; loss is weighted by valid residue count."""
+def run_epoch(model: BaselineModel, loader, device: torch.device, optimizer=None, scaler=None,
+              class_weights: torch.Tensor | None = None) -> dict:
+    """Train or score one pass; loss is weighted by valid residue count.
+
+    With ``class_weights`` the reported loss is the exact class-weighted mean
+    over all valid residues of the pass (each batch counts by its weight sum).
+    """
     training = optimizer is not None
     model.train(training)
-    loss_sum, residue_count = 0.0, 0
+    loss_sum, residue_count, weight_total = 0.0, 0, 0.0
     confusion = torch.zeros((8, 8), dtype=torch.long)
     for batch in loader:
         count = int(batch["valid_mask"].sum())
@@ -99,10 +114,15 @@ def run_epoch(model: BaselineModel, loader, device: torch.device, optimizer=None
         x = batch["esm_emb"].to(device, non_blocking=True)
         pad_mask = batch["pad_mask"].to(device, non_blocking=True)
         target = batch["target"].to(device, non_blocking=True)
+        if class_weights is None:
+            batch_weight = float(count)
+        else:
+            valid_target = batch["target"][batch["valid_mask"]]
+            batch_weight = float(class_weights.cpu()[valid_target].sum())
         with torch.set_grad_enabled(training):
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
                 logits = model(x, pad_mask)
-                loss = masked_loss(logits, target)
+                loss = masked_loss(logits, target, class_weights)
             if training:
                 optimizer.zero_grad(set_to_none=True)
                 if scaler is None:
@@ -115,13 +135,14 @@ def run_epoch(model: BaselineModel, loader, device: torch.device, optimizer=None
                     nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                     scaler.step(optimizer)
                     scaler.update()
-        loss_sum += loss.item() * count
+        loss_sum += loss.item() * batch_weight
         residue_count += count
+        weight_total += batch_weight
         _update_confusion(confusion, batch, logits.detach())
     if residue_count == 0:
         raise ValueError("Loader contains no valid residues")
     result = confusion_metrics(confusion)
-    result["loss"] = round(loss_sum / residue_count, 6)
+    result["loss"] = round(loss_sum / weight_total, 6)
     return result
 
 
