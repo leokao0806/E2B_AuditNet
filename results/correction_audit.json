@@ -1,0 +1,17 @@
+{
+  "total_changed": 84,
+  "beneficial": 28,
+  "harmful": 33,
+  "unresolved": 23,
+  "net_corrections": -5,
+  "beneficial_by_truth_class": {
+    "truth_G": 20,
+    "truth_H": 8
+  },
+  "harmful_by_truth_class": {
+    "truth_G": 5,
+    "truth_H": 28
+  },
+  "reference": "baseline",
+  "invariants_verified": true
+}

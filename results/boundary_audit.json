@@ -1,0 +1,347 @@
+{
+  "baseline": {
+    "methodology_decision": {
+      "primary_method_id": "secnet_g_stretch_abutting_h_stretch",
+      "primary_basis": "Shapovalov et al. (2020), PLOS ONE 15(5):e0232528, Section 'Practicality of secondary structure prediction: Which and how many labels', Table 10. The paper subdivides true G residues into G stretches abutting H stretches ('GG...G abut HH...H'), isolated GGG stretches, and isolated GGGG+ stretches.",
+      "primary_rationale": "The whole G stretch is the unit in the original SecNet subclass, so recall is calculated across all scored G residues in a qualifying G stretch, not only the terminal G residue(s) at the contact.",
+      "sensitivity_method_id": "direct_g_h_contact_residues",
+      "sensitivity_rationale": "Reports only the G residue(s) at the direct G/H interface to show how results change under a narrower residue-level boundary definition.",
+      "operational_rules": {
+        "segments": "Maximal contiguous runs in the original Q8 label sequence, separately within each protein.",
+        "minimum_run_length": "No additional length threshold; the paper does not state a numeric minimum for the G-abutting-H subclass.",
+        "neighbor_labels": "Use valid Q8 ground-truth context labels even when the neighbor is excluded by valid_mask.",
+        "scoring_mask": "valid_mask selects target G residues for recall denominators; unscored residues never enter metrics.",
+        "unknown_unscored_labels": "Unknown/sentinel labels (-1) break a run and do not count as H neighbors.",
+        "protein_boundaries": "Never infer adjacency across protein boundaries."
+      },
+      "selection_policy": "Primary definition selected from the published SecNet methodology, not from model performance.",
+      "paper_does_not_specify": [
+        "A numeric minimum length for the G or H run in the abutting subclass.",
+        "A special rule for benchmark positions excluded by valid_mask."
+      ]
+    },
+    "primary_secnet_style_g_stretch": {
+      "method_id": "secnet_g_stretch_abutting_h_stretch",
+      "definition": "Primary: all scored true-G residues in each maximal contiguous G run that directly abuts an H-labeled residue/run within the same protein.",
+      "scored_G_positions": 555,
+      "correct_G_positions": 234,
+      "G_recall": 0.42162162162162165,
+      "prediction_counts": {
+        "predicted_G": 234,
+        "predicted_H": 209,
+        "predicted_other": 112,
+        "count_check": 555
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            234,
+            209,
+            112
+          ]
+        ]
+      },
+      "qualifying_G_runs": 268,
+      "qualifying_G_runs_with_scored_G": 167
+    },
+    "sensitivity_direct_contact_g_residues": {
+      "method_id": "direct_g_h_contact_residues",
+      "definition": "Sensitivity: only the scored terminal G residue(s) immediately touching an H-labeled residue at a G/H interface.",
+      "scored_G_positions": 171,
+      "correct_G_positions": 67,
+      "G_recall": 0.391812865497076,
+      "prediction_counts": {
+        "predicted_G": 67,
+        "predicted_H": 81,
+        "predicted_other": 23,
+        "count_check": 171
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            67,
+            81,
+            23
+          ]
+        ]
+      }
+    },
+    "overall_all_scored_g": {
+      "method_id": "all_scored_g_positions",
+      "definition": "All valid_mask-scored true-G residues, regardless of H adjacency.",
+      "scored_G_positions": 3098,
+      "correct_G_positions": 1476,
+      "G_recall": 0.47643641058747577,
+      "prediction_counts": {
+        "predicted_G": 1476,
+        "predicted_H": 556,
+        "predicted_other": 1066,
+        "count_check": 3098
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            1476,
+            556,
+            1066
+          ]
+        ]
+      },
+      "total_G_runs_in_sequence_context": 1545
+    }
+  },
+  "class_weighted": {
+    "methodology_decision": {
+      "primary_method_id": "secnet_g_stretch_abutting_h_stretch",
+      "primary_basis": "Shapovalov et al. (2020), PLOS ONE 15(5):e0232528, Section 'Practicality of secondary structure prediction: Which and how many labels', Table 10. The paper subdivides true G residues into G stretches abutting H stretches ('GG...G abut HH...H'), isolated GGG stretches, and isolated GGGG+ stretches.",
+      "primary_rationale": "The whole G stretch is the unit in the original SecNet subclass, so recall is calculated across all scored G residues in a qualifying G stretch, not only the terminal G residue(s) at the contact.",
+      "sensitivity_method_id": "direct_g_h_contact_residues",
+      "sensitivity_rationale": "Reports only the G residue(s) at the direct G/H interface to show how results change under a narrower residue-level boundary definition.",
+      "operational_rules": {
+        "segments": "Maximal contiguous runs in the original Q8 label sequence, separately within each protein.",
+        "minimum_run_length": "No additional length threshold; the paper does not state a numeric minimum for the G-abutting-H subclass.",
+        "neighbor_labels": "Use valid Q8 ground-truth context labels even when the neighbor is excluded by valid_mask.",
+        "scoring_mask": "valid_mask selects target G residues for recall denominators; unscored residues never enter metrics.",
+        "unknown_unscored_labels": "Unknown/sentinel labels (-1) break a run and do not count as H neighbors.",
+        "protein_boundaries": "Never infer adjacency across protein boundaries."
+      },
+      "selection_policy": "Primary definition selected from the published SecNet methodology, not from model performance.",
+      "paper_does_not_specify": [
+        "A numeric minimum length for the G or H run in the abutting subclass.",
+        "A special rule for benchmark positions excluded by valid_mask."
+      ]
+    },
+    "primary_secnet_style_g_stretch": {
+      "method_id": "secnet_g_stretch_abutting_h_stretch",
+      "definition": "Primary: all scored true-G residues in each maximal contiguous G run that directly abuts an H-labeled residue/run within the same protein.",
+      "scored_G_positions": 555,
+      "correct_G_positions": 242,
+      "G_recall": 0.436036036036036,
+      "prediction_counts": {
+        "predicted_G": 242,
+        "predicted_H": 185,
+        "predicted_other": 128,
+        "count_check": 555
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            242,
+            185,
+            128
+          ]
+        ]
+      },
+      "qualifying_G_runs": 268,
+      "qualifying_G_runs_with_scored_G": 167
+    },
+    "sensitivity_direct_contact_g_residues": {
+      "method_id": "direct_g_h_contact_residues",
+      "definition": "Sensitivity: only the scored terminal G residue(s) immediately touching an H-labeled residue at a G/H interface.",
+      "scored_G_positions": 171,
+      "correct_G_positions": 70,
+      "G_recall": 0.4093567251461988,
+      "prediction_counts": {
+        "predicted_G": 70,
+        "predicted_H": 72,
+        "predicted_other": 29,
+        "count_check": 171
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            70,
+            72,
+            29
+          ]
+        ]
+      }
+    },
+    "overall_all_scored_g": {
+      "method_id": "all_scored_g_positions",
+      "definition": "All valid_mask-scored true-G residues, regardless of H adjacency.",
+      "scored_G_positions": 3098,
+      "correct_G_positions": 1504,
+      "G_recall": 0.4854744996772111,
+      "prediction_counts": {
+        "predicted_G": 1504,
+        "predicted_H": 471,
+        "predicted_other": 1123,
+        "count_check": 3098
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            1504,
+            471,
+            1123
+          ]
+        ]
+      },
+      "total_G_runs_in_sequence_context": 1545
+    }
+  },
+  "auditnet": {
+    "methodology_decision": {
+      "primary_method_id": "secnet_g_stretch_abutting_h_stretch",
+      "primary_basis": "Shapovalov et al. (2020), PLOS ONE 15(5):e0232528, Section 'Practicality of secondary structure prediction: Which and how many labels', Table 10. The paper subdivides true G residues into G stretches abutting H stretches ('GG...G abut HH...H'), isolated GGG stretches, and isolated GGGG+ stretches.",
+      "primary_rationale": "The whole G stretch is the unit in the original SecNet subclass, so recall is calculated across all scored G residues in a qualifying G stretch, not only the terminal G residue(s) at the contact.",
+      "sensitivity_method_id": "direct_g_h_contact_residues",
+      "sensitivity_rationale": "Reports only the G residue(s) at the direct G/H interface to show how results change under a narrower residue-level boundary definition.",
+      "operational_rules": {
+        "segments": "Maximal contiguous runs in the original Q8 label sequence, separately within each protein.",
+        "minimum_run_length": "No additional length threshold; the paper does not state a numeric minimum for the G-abutting-H subclass.",
+        "neighbor_labels": "Use valid Q8 ground-truth context labels even when the neighbor is excluded by valid_mask.",
+        "scoring_mask": "valid_mask selects target G residues for recall denominators; unscored residues never enter metrics.",
+        "unknown_unscored_labels": "Unknown/sentinel labels (-1) break a run and do not count as H neighbors.",
+        "protein_boundaries": "Never infer adjacency across protein boundaries."
+      },
+      "selection_policy": "Primary definition selected from the published SecNet methodology, not from model performance.",
+      "paper_does_not_specify": [
+        "A numeric minimum length for the G or H run in the abutting subclass.",
+        "A special rule for benchmark positions excluded by valid_mask."
+      ]
+    },
+    "primary_secnet_style_g_stretch": {
+      "method_id": "secnet_g_stretch_abutting_h_stretch",
+      "definition": "Primary: all scored true-G residues in each maximal contiguous G run that directly abuts an H-labeled residue/run within the same protein.",
+      "scored_G_positions": 555,
+      "correct_G_positions": 236,
+      "G_recall": 0.4252252252252252,
+      "prediction_counts": {
+        "predicted_G": 236,
+        "predicted_H": 207,
+        "predicted_other": 112,
+        "count_check": 555
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            236,
+            207,
+            112
+          ]
+        ]
+      },
+      "qualifying_G_runs": 268,
+      "qualifying_G_runs_with_scored_G": 167
+    },
+    "sensitivity_direct_contact_g_residues": {
+      "method_id": "direct_g_h_contact_residues",
+      "definition": "Sensitivity: only the scored terminal G residue(s) immediately touching an H-labeled residue at a G/H interface.",
+      "scored_G_positions": 171,
+      "correct_G_positions": 65,
+      "G_recall": 0.38011695906432746,
+      "prediction_counts": {
+        "predicted_G": 65,
+        "predicted_H": 83,
+        "predicted_other": 23,
+        "count_check": 171
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            65,
+            83,
+            23
+          ]
+        ]
+      }
+    },
+    "overall_all_scored_g": {
+      "method_id": "all_scored_g_positions",
+      "definition": "All valid_mask-scored true-G residues, regardless of H adjacency.",
+      "scored_G_positions": 3098,
+      "correct_G_positions": 1491,
+      "G_recall": 0.4812782440284054,
+      "prediction_counts": {
+        "predicted_G": 1491,
+        "predicted_H": 541,
+        "predicted_other": 1066,
+        "count_check": 3098
+      },
+      "confusion_matrix": {
+        "row_labels": [
+          "G"
+        ],
+        "column_labels": [
+          "G",
+          "H",
+          "OTHER"
+        ],
+        "matrix": [
+          [
+            1491,
+            541,
+            1066
+          ]
+        ]
+      },
+      "total_G_runs_in_sequence_context": 1545
+    }
+  }
+}
