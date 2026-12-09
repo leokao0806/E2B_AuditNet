@@ -33,3 +33,50 @@ python scripts/train_specialist.py --export-cb513
 ```
 
 To regenerate only the CB513 decisions with the packaged weights, extract the archive and run the second command. It reads the saved checkpoint and its frozen rule.
+
+## ESM-C follow-up, December 9
+
+The follow-up uses frozen ESM-C 600M features for the specialist's central residue and the original ESM-2 BiLSTM probability vectors for its five-position window. The input changes from 1,320 to 1,192 values. Both heads use 64 hidden units, ReLU, dropout 0.2, binary cross-entropy with logits, AdamW (learning rate 0.001, weight decay 0.01), batches of 512, at most 20 epochs, and patience 4.
+
+The matched training set contains 44,312 valid H/G examples (27,745 H and 16,567 G). Both configurations use the same OOF inputs, 7,099 scored validation candidates, validation-loss checkpoint selection, and original 37-rule validation search. ESM-C extraction uses `biohub/ESMC-600M` at revision `45ba85f9664ac065e37fe130fae1ecf43ba92b01`, the same 1,022-residue windows and 256-residue overlap as ESM-2, and maximum bilateral context assignment. Extraction ran in fp16 on an Apple M5 GPU through MPS; specialist training ran on the CPU.
+
+| Seed | ESM-2 validation G F1 | ESM-C validation G F1 | ESM-2 net correct | ESM-C net correct |
+|---|---:|---:|---:|---:|
+| 2026 | 49.123% | 49.791% | +3 | +148 |
+| 2027 | 49.077% | 49.805% | +10 | +162 |
+| 2028 | 49.045% | 49.788% | +1 | +121 |
+
+Mean validation G F1 rises from 49.08% to 49.79%. With the original fixed routing rule, ESM-C also improves validation G F1 in all three runs.
+
+Seed 2026 was selected for the CB513 comparison before evaluating ESM-C on it. Its best checkpoint is epoch 9. Validation selected maximum H/G gap 0.80, H-to-G threshold 0.60, and G-to-H threshold 0.30. The original specialist's corresponding values were epoch 3, gap 0.35, H-to-G 0.50, and G-to-H 0.30.
+
+| CB513 metric | Baseline | ESM-2 specialist | ESM-C specialist |
+|---|---:|---:|---:|
+| G F1 | 47.00% | 47.12% | 47.52% |
+| Q8 accuracy | 75.355% | 75.349% | 75.398% |
+| Errors fixed | 0 | 28 | 67 |
+| New errors | 0 | 33 | 31 |
+| Net correct G | 0 | +15 | +18 |
+| Net correct H | 0 | -20 | +18 |
+| Net correct overall | 0 | -5 | +36 |
+
+The ESM-C head changes 127 scored labels, with 29 changes remaining wrong. Both variants screen 2,229 candidates; 927 meet the original specialist's final gap rule, while all 2,229 meet ESM-C's selected gap rule. The ESM-C variant produces 41 more correct predictions than the original specialist.
+
+This is exploratory because CB513 had already been inspected. A paired bootstrap of 10,000 samples of 434 whole PDB chains gives ESM-C-minus-ESM-2 intervals of [-0.013, +0.834] percentage points for G F1 and [+0.019, +0.081] for Q8. The G interval includes zero. These intervals are conditional on one seed and the selected rules. They exclude seed and rule-selection uncertainty. The original boundary audit and poster examples concern the ESM-2 specialist.
+
+### Reproducing the follow-up
+
+Use Python 3.12 in a separate environment, install the PyTorch build for your hardware, then run:
+
+```sh
+pip install -r requirements-esmc.txt
+python scripts/compare_esmc_specialist.py extract
+python scripts/compare_esmc_specialist.py train
+python scripts/compare_esmc_specialist.py test
+```
+
+Place Leo's standard ESM-2 embedding arrays and indexes in `data/embeddings/`, and Sujal's OOF, validation, and CB513 prediction pairs in `outputs/`. The training command builds its compact ESM-2 control cache directly from those shared files. An already prepared compact cache can be supplied with `--esm2-cache PATH`. ESM-C extraction selects CUDA, MPS, or CPU according to availability; `--device` overrides the choice. The script downloads the pinned pretrained encoder from Hugging Face.
+
+Generated embeddings, per-seed specialist checkpoints, validation decisions, frozen rules, and CB513 decisions are written under `outputs/role5_experiments/esmc600m_20261209/`. A fresh comparison can use `--output PATH` consistently for all three commands. Training defaults to the three reported seeds; test evaluation uses the predeclared seed 2026.
+
+Small recorded results are versioned in [`results/esmc_specialist/`](../results/esmc_specialist/). The revised report and its TeX source are in [`docs/report/`](report/). Model weights and embedding arrays follow the team's shared-Drive workflow and the existing Git ignore rules.

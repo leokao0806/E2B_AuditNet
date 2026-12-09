@@ -1,0 +1,14 @@
+{
+  "sampling_unit": "PDB chain (shared across repeated CB513 regions)",
+  "chains": 434,
+  "resamples": 10000,
+  "G_F1_delta_pp_95pct": [
+    -0.013332251128694291,
+    0.8341655151057898
+  ],
+  "Q8_delta_pp_95pct": [
+    0.01916204976337236,
+    0.080761861598216
+  ],
+  "limits": "Fixed seed and validation-selected rules; previously inspected benchmark"
+}

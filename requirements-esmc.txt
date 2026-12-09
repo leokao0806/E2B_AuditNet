@@ -1,0 +1,4 @@
+# Optional ESM-C experiment environment. Tested with Python 3.12 and PyTorch 2.15.
+# Install the PyTorch build appropriate for your hardware first.
+-r requirements.txt
+transformers==5.27.0

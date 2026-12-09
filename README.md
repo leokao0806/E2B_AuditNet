@@ -25,7 +25,7 @@ GitHub is the single source of truth for code, splits (`splits/`), and processed
    ```bash
    python -m pytest
    ```
-   - Expected: **`25 passed`**. If you see `24 passed, 1 skipped`, the embedding files are not in `data/embeddings/`.
+   - Current suite: **`78 passed`**. The real-data check may be skipped until the CB513 embedding cache is in `data/embeddings/`.
 
 ### 2. What Each Role Does Next
 
@@ -58,6 +58,7 @@ GitHub is the single source of truth for code, splits (`splits/`), and processed
   - A residue is eligible when H and G are the two highest baseline scores with distinct values and their difference is at most 0.80. Validation selects the training epoch by binary loss, then selects the routing thresholds by G F1 subject to no loss in Q8. Keeping the baseline is also an option.
   - The fitted head is in `checkpoints/hg_specialist.pt`. Frozen routing settings and validation results are in `outputs/role5/`. Run `python scripts/train_specialist.py --export-cb513` to apply the saved head and settings to CB513. Role 6 can open `outputs/role5/auditnet_cb513.npy` and its sidecar with `PredictionStore`. A decision override swaps the baseline H and G scores. The exported scores support Q8 decisions and should not be interpreted as calibrated probabilities.
   - Role 6 can evaluate the saved predictions directly. See the [Role 5 handoff](docs/report_methods_specialist.md) for the archive layout, selected rule and expected results.
+  - **ESM-C follow-up:** `scripts/compare_esmc_specialist.py` compares frozen ESM-2 and ESM-C 600M specialist inputs using the same baseline scores and three matched seeds. Install the optional `requirements-esmc.txt` environment, then run the script's `extract`, `train`, and `test` stages. It builds the control cache from the standard shared embedding files. See the [methods, results, and reproduction commands](docs/report_methods_specialist.md#esm-c-follow-up-december-9), [recorded result files](results/esmc_specialist/), and [revised report](docs/report/). The CB513 follow-up is exploratory because that benchmark had already been inspected.
 - **Role 6 (Evaluation & Audit):**
   - Evaluate all three systems (*Baseline* vs. *Class-Weighted* vs. *E2B-AuditNet*) on `CB513 (-2)` using `valid_mask` (already applies disorder + CB513 eval mask): overall Q8/Q3, G/H Precision/Recall/F1, 8x8 confusion matrices, and SecNet-style H/G boundary & net-correction audit.
 - **Git hygiene:** Save large model weights and OOF/prediction dumps under `checkpoints/` or `outputs/` (both are gitignored).

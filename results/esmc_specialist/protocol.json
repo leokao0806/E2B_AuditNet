@@ -1,0 +1,27 @@
+{
+  "created": "2026-12-09",
+  "comparison": "Replace only central ESM2 features with frozen ESMC600M; retain original ESM2 BiLSTM baseline probabilities",
+  "seeds": [
+    2026,
+    2027,
+    2028
+  ],
+  "hidden_dim": 64,
+  "dropout": 0.2,
+  "optimizer": "AdamW",
+  "lr": 0.001,
+  "weight_decay": 0.01,
+  "batch_size": 512,
+  "max_epochs": 20,
+  "patience": 4,
+  "training": "same OOF H/G candidates at max_gap0.8",
+  "selection": "original 37-rule validation selection; original validation loss checkpoint selection",
+  "model_id": "biohub/ESMC-600M",
+  "revision": "45ba85f9664ac065e37fe130fae1ecf43ba92b01",
+  "window_size": 1022,
+  "overlap": 256,
+  "test_policy": "Complete and lock validation comparisons first; primary seed fixed at2026; label any additional CB513 comparison as exploratory after prior benchmark inspection",
+  "evaluation": "Exploratory CB513 comparison after prior inspection; seed 2026 predeclared; three matched seeds on validation",
+  "script": "scripts/compare_esmc_specialist.py",
+  "model_weights": "Generated in outputs/role5_experiments/esmc600m_20261209; shared separately through the team Drive workflow"
+}

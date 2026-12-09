@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import evaluation as ev
+from scripts import evaluation as ev
 
 
 def _index(

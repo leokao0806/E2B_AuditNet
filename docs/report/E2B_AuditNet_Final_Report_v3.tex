@@ -1,0 +1,437 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\addtolength{\textfloatsep}{-4pt}
+
+% Ragged-right paragraph columns for narrow table cells
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Series colors for Fig. 2
+\definecolor{seriesCW}{HTML}{257DE0}
+\definecolor{seriesAN}{HTML}{F47230}
+\definecolor{seriesEC}{HTML}{168575}
+
+\renewcommand{\baselinestretch}{0.97}
+\begin{document}
+
+\title{E2B-AuditNet: Studying H/G Helix Correction in Protein Secondary Structure Prediction}
+
+\author{
+\IEEEauthorblockN{Leo Kao}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+\and
+\IEEEauthorblockN{En Shuo Zhang}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+\and
+\IEEEauthorblockN{Amine Ait El Amiri}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+\and
+\IEEEauthorblockN{Aryan Bista}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+\and
+\IEEEauthorblockN{Sujal Choukse}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+\and
+\IEEEauthorblockN{Tenzin Lama}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{University of Cincinnati}\\
+Deep Learning Course Project}
+}
+
+\maketitle
+
+\begin{abstract}
+Eight-state protein secondary structure predictors can confuse rare $3_{10}$-helices (\texttt{G}) with abundant $\alpha$-helices (\texttt{H}). We study this problem with \textbf{E2B-AuditNet}, which adds a targeted H/G specialist to a BiLSTM baseline using frozen ESM-2 representations. Similarity-controlled NetSurfP-2.0 partitions supply five-fold out-of-fold training predictions. On 83,772 scored CB513 residues, the baseline achieves 75.355\% Q8 accuracy and 47.00\% \texttt{G} F1. Class weighting increases \texttt{G} recall but lowers Q8 accuracy to 74.702\%. The original ESM-2 specialist raises \texttt{G} F1 to 47.12\%, recovering 15 additional true \texttt{G} residues while losing 20 correct \texttt{H} predictions. We then compare ESM-2 and ESM-C 600M features for the specialist using the same training examples and three matched seeds. Mean validation \texttt{G} F1 increases from 49.08\% to 49.79\%. On CB513, the preselected ESM-C configuration achieves 47.52\% \texttt{G} F1 and 75.398\% Q8 accuracy, correcting 67 errors and introducing 31, for 36 more correct predictions than the baseline. This follow-up is exploratory because CB513 had already been inspected. Its observed improvement in \texttt{G} F1 over the original specialist is modest, and the protein-level uncertainty interval includes zero.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Protein secondary structure prediction, ESM-2, ESM-C, $\alpha$-helix, $3_{10}$-helix, specialist classifier, class imbalance.
+\end{IEEEkeywords}
+
+\section{Introduction and Background}
+Protein secondary structure prediction assigns a local structural label to each amino acid in a protein sequence. The Dictionary of Protein Secondary Structure (DSSP) defines eight states from backbone hydrogen bonding and geometry: $3_{10}$-helix (\texttt{G}), $\alpha$-helix (\texttt{H}), $\pi$-helix (\texttt{I}), $\beta$-bridge (\texttt{B}), extended strand (\texttt{E}), bend (\texttt{S}), turn (\texttt{T}), and coil (\texttt{C}) [1]. Predicting these local labels from primary sequence supports tertiary modeling and functional annotation when experimental structures are unavailable [2].
+
+Our project targets a persistent, structurally subtle error: distinguishing $\alpha$-helices (\texttt{H}) from $3_{10}$-helices (\texttt{G}). Their backbone hydrogen bonds connect residues $i$ and $i+4$ for \texttt{H}, versus $i$ and $i+3$ for \texttt{G} [1]. In addition to geometric similarity, \texttt{G} is severely underrepresented: in the five cross-validation folds used for training, \texttt{G} accounts for 3.84\% of valid residues compared with 34.36\% for \texttt{H} (3.70\% vs.\ 30.69\% on CB513). In SecNet's eight-state Test2018 analysis, 27.87\% of true \texttt{G} residues were mispredicted as \texttt{H} [2].
+
+We investigate whether a targeted second-stage classifier (\textbf{E2B-AuditNet}) can resolve ambiguous H/G predictions without degrading overall Q8 accuracy. We build an MSA-free baseline inspired by E2BNet [5] using frozen ESM-2 (650M) embeddings [3], [4] and a 1-layer BiLSTM, enforce strict MMseqs2 similarity controls against CB513, and compare E2B-AuditNet against a simpler class-weighted baseline on the exact same protein partitions. In a follow-up experiment, we investigate whether replacing the specialist's ESM-2 features with ESM-C representations improves these corrections. The original implementation is available at \url{https://github.com/leokao0806/E2B_AuditNet}.
+
+\section{Related Studies}
+We reviewed six closely related secondary structure prediction models (Table~\ref{tab:lit}). Because published studies use different datasets and filtering rules, reported scores are not a controlled ranking, but they directly shaped our architecture and evaluation choices.
+
+\begin{table}[t]
+\centering
+\caption{Selected Published Results and Limitations of Reviewed Models}
+\label{tab:lit}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}L{1.45cm}L{2.2cm}L{1.9cm}Y@{}}
+\toprule
+\textbf{Model} & \textbf{Inputs \& Architecture} & \textbf{Reported Q8} & \textbf{Limitation for Our Project} \\
+\midrule
+E2BNet [5] & Fine-tuned ESM-2, BiLSTM, linear head & CB513: 81.72\%; CullPDB: 90.16\% & No sequence-identity cutoff; truncates at 128 residues. \\
+SecNet [2] & Sequence + PSI-BLAST/HHblits, 4-layer CNN & Test2018: 73.0\%; CB513: 72.3\% & Requires database searches for profiles. \\
+NetSurfP-3.0 [7] & ESM-1b, parallel CNNs, 2 BiLSTMs & CB513: 71.1\%; CASP12: 66.9\% & Faster inference, but inconsistent gain over NetSurfP-2.0. \\
+MCCMdir [8] & Profiles, CNN--BiGRU--attn, easy/hard heads & CB513: 69.79\% & \texttt{G} recall remains 30.62\%; routing does not eliminate rare errors. \\
+ShuffleNet-SS [9] & Profiles, depthwise CNN, masked BN, LDAM & CB513: 71.87\% & LDAM effect on \texttt{G} recall varies across datasets. \\
+Porter 6 [10] & ESM-2, conv-bidirectional ensembles & 2024 test: 74.18\% & Five predictors per task; 1,022-residue limit. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{E2BNet (Droba et al., 2026) [5]}
+Droba et al.\ combine ESM-2 representations with one BiLSTM layer and a linear classifier, avoiding MSA searches at inference. However, they remove only exact duplicates without enforcing a sequence-identity cutoff and truncate sequences to 128 residues. Their \texttt{G} recall is 0.54 versus 0.92 for \texttt{H}. We adopt their BiLSTM-over-ESM-2 backbone as our starting point while keeping ESM-2 frozen, preserving full-length chains, and enforcing strict similarity controls.
+
+\subsection{SecNet (Shapovalov et al., 2020) [2]}
+Shapovalov, Dunbrack, and Vucetic apply a four-layer 1D CNN over evolutionary profiles (PSI-BLAST and HHblits), achieving 73.0\% Q8 on Test2018 and 72.3\% Q8 on CB513. In a five-label boundary analysis, 41.8\% of \texttt{G} residues adjoining \texttt{H} were classified as \texttt{H}. SecNet motivates our confusion-matrix auditing, homology-safe dataset splitting, and H/G boundary analysis.
+
+\subsection{NetSurfP-3.0 (H{\o}ie et al., 2022) [7]}
+H{\o}ie et al.\ replace slow MSA generation with ESM-1b embeddings, two parallel CNN layers, and two BiLSTM layers, achieving a $665\times$ speedup over NetSurfP-2.0 [6] while reusing the NetSurfP-2.0 data release. This directly supports our use of frozen protein language model embeddings and the NetSurfP-2.0 benchmark.
+
+\subsection{MCCM (Zhang et al., 2022) [8]}
+MCCMdir routes uncertain residues (via Dirichlet entropy) to separate easy and hard classifiers, reaching 69.79\% Q8 and 30.62\% \texttt{G} recall on CB513. Rather than reproducing full Dirichlet routing, we test a narrower, interpretable routing gate focused strictly on ambiguous H/G probabilities.
+
+\subsection{ShuffleNet-based Model (Yang et al., 2022) [9]}
+Yang et al.\ combine depthwise separable convolutions, masked batch normalization, and label-distribution-aware margin (LDAM) loss. LDAM slightly reduces \texttt{G} recall on CB513 (38.47\% to 38.21\%) while improving it on CASP10/11. Because global imbalance losses behave inconsistently, we evaluate a tempered class-weighted baseline alongside our specialist.
+
+\subsection{Porter 6 (Alanazi et al., 2025) [10]}
+Alanazi, Meng, and Pollastri ensemble five convolutional bidirectional recurrent predictors over ESM-2, reaching 74.18\% Q8 on their 2024 test set. Rather than building a multi-model ensemble, we focus on whether targeted H/G auditing improves a single lightweight predictor.
+
+\subsection{ESM-C Representations [12]}
+ESM Cambrian (ESM-C) is a pretrained protein language model designed to provide sequence representations. Its developers report improved contact-prediction performance relative to ESM-2 at comparable model sizes [12]. Contact prediction and H/G classification measure different properties, so we test whether its features help our specialist on the same data and baseline predictions.
+
+\section{Method}
+
+\subsection{Dataset, Leakage Control, and Partitioning}
+We use the NetSurfP-2.0 [6] data release (\texttt{Train\_HHblits.npz}, 10,848 proteins; \texttt{CB513\_HHblits.npz}, 513 regions from 434 unique PDB chain IDs). We extract one-hot amino acid sequences (\texttt{[0:20]}, order \texttt{ACDEFGHIKLMNPQRSTVWY}, unknown as \texttt{X}), sequence masks (\texttt{[50]}), disorder masks (\texttt{[51]}), CB513 evaluation masks (\texttt{[52]}), and DSSP Q8 labels (\texttt{[57:65]}, order \texttt{GHIBESTC}). HMM profiles and structural channels are omitted. No data augmentation is used. The original systems use native sequences and frozen ESM-2 embeddings; the follow-up substitutes ESM-C features at the specialist input.
+
+Although NetSurfP-2.0 states a 25\% identity threshold between Train and CB513, an MMseqs2 local alignment audit ($s = 7.5$, E-value $\le 10^{-3}$, alignment $\ge 20$ residues) plus exact/substring checks revealed 324 Train proteins sharing $\ge 25\%$ identity with CB513 (including two exact chain matches and one substring). We excluded all 324 proteins from training and validation. Inside the remaining Train set, homologous chains (E-value $\le 10^{-3}$, identity $\ge 30\%$, coverage $\ge 50\%$ of the shorter protein) were clustered into 9,376 connected components so related sequences never split across folds. A 10\% random sample of whole groups forms the validation set (1,053 chains; 245,405 scored residues), and the remainder forms five residue-balanced CV folds (9,471 chains; 2,251,604 scored residues). For the initial comparison, CB513 (83,772 scored residues across 511 non-empty evaluation regions) was evaluated after the original models and routing rules were frozen. The subsequent ESM-C experiment uses the same partitions and is reported as exploratory because CB513 had already been inspected.
+
+\subsection{Frozen ESM-2 Representations and Long Chains}
+We extract per-residue representations from frozen \texttt{esm2\_t33\_650M\_UR50D} ($D = 1280$, layer 33) [3], [4] in fp16 (minimum cosine similarity 0.9997 vs.\ fp32) and store them as memory-mapped arrays. Unlike E2BNet's 128-residue truncation, we encode full sequences: chains up to 1,022 residues run in a single pass, while the 36 longer training chains (up to 1,632 residues) are split into 1,022-residue windows overlapping by 256 residues, assigning each residue its embedding from the window providing maximum bilateral context.
+
+\subsection{Architecture Overview}
+Fig.~\ref{fig:arch} illustrates the complete E2B-AuditNet pipeline. All systems use the same protein partitions and \texttt{valid\_mask} (which excludes padding, disordered residues, and CB513 positions with evaluation mask 0 via target value $-100$).
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.45cm,
+  box/.style={draw, rounded corners=3pt, align=center, font=\scriptsize, inner sep=4pt, minimum height=0.75cm},
+  arr/.style={-{Latex[length=1.8mm]}, thick},
+  lab/.style={font=\tiny, align=center}
+]
+\node[box, fill=gray!12] (esm) {Frozen ESM-2\\(650M, $D=1280$)};
+\node[box, fill=blue!8, right=0.45cm of esm] (bilstm) {1-Layer BiLSTM\\(256/dir, drop 0.2)\\+ Linear Q8 Head};
+\node[box, fill=orange!12, right=0.45cm of bilstm] (router) {Ambiguous Router\\Top-2 $\in \{\texttt{H},\texttt{G}\}$\\$|P(\texttt{H})-P(\texttt{G})|\le 0.35$};
+\node[box, fill=teal!12, below=0.75cm of router, minimum width=3.1cm] (spec) {H/G Specialist MLP\\(64 hidden, ReLU, drop 0.2)\\Inputs: $e_i \oplus p_{i-2:i+2}$};
+\node[box, fill=green!10, minimum width=1.7cm] (out) at ([xshift=-0.7cm]bilstm |- spec) {Final Q8\\Label};
+\coordinate (low) at ([yshift=-0.3cm]spec.south);
+
+\draw[arr] (esm) -- (bilstm);
+\draw[arr] (bilstm) -- (router);
+\draw[arr] (router) -- node[right, lab]{routed} (spec);
+\draw[arr] (router.south west) -- node[above left=-1pt, lab]{not routed:\\keep baseline} (out.north east);
+\draw[arr] (spec) -- node[below, lab]{override\\if confident} (out);
+\draw[arr, dashed] (esm.south) |- (low) -- node[right, lab, pos=0.4]{$e_i$} (spec.south);
+\end{tikzpicture}}
+\caption{Original ESM-2 specialist architecture. Ambiguous H/G residues are routed to a lightweight 64-unit specialist conditioned on the central ESM-2 embedding $e_i$ and a 5-residue window of baseline Q8 probabilities $p_{i-2:i+2}$. Residues that are not routed, and routed residues on which the specialist is not confident, keep the baseline label (Sec.~\ref{sec:spec}). In the ESM-C follow-up, the dashed specialist input $e_i$ uses ESM-C features, and the router uses its separately validation-selected rule. The BiLSTM uses ESM-2 in both variants.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{BiLSTM Baseline and Out-of-Fold Generation}
+The baseline passes packed variable-length ESM-2 sequences through a single BiLSTM layer (256 hidden units per direction), 0.2 dropout, and an 8-way linear head. Models are trained with masked cross-entropy loss, AdamW ($\text{lr}=10^{-3}$, weight decay $10^{-4}$), gradient clipping at 1.0, batch size 16, patience 4, and maximum 20 epochs on a Colab T4 GPU (seed 3026 for the final model). For each fold $k \in \{0,\dots,4\}$, a fold model trains on the other four folds and predicts OOF softmax probabilities for fold $k$ (keyed by unique \texttt{uid}), yielding unbiased training inputs for the specialist.
+
+\subsection{Class-Weighted Baseline Comparison}
+To test whether loss reweighting alone resolves \texttt{G} errors, we train the identical BiLSTM architecture with tempered inverse-frequency weights:
+\begin{equation}
+w_c = f_c^{-\beta}, \qquad \tilde{w}_c = \frac{w_c}{\sum_{j=1}^{8} f_j w_j},
+\end{equation}
+where $f_c$ is the valid-residue share of class $c$ in folds 0--4 and $\beta \in \{0.25, 0.5, 1.0\}$. Rescaling keeps $\sum_c f_c \tilde{w}_c = 1$ so the learning rate remains comparable. Following our validation selection rule (maximizing validation \texttt{G} F1 with at most 1.0 percentage point Q8 drop below the 77.63\% baseline), $\beta = 0.25$ ($\tilde{w}_G = 1.47$, $\tilde{w}_H = 0.85$) was selected prior to evaluating CB513.
+
+\subsection{H/G Specialist Classifier and Routing Rule}
+\label{sec:spec}
+The specialist is a binary MLP (one 64-unit hidden layer with ReLU and 0.2 dropout) predicting $P_{\text{spec}}(\texttt{G} \mid \texttt{H} \text{ or } \texttt{G})$. Its input concatenates the central residue's frozen ESM-2 vector ($1280$-d) with five baseline probability vectors from positions $[i-2, \dots, i+2]$ ($40$-d, zero-padded at sequence boundaries). For training residues these are the OOF probabilities, so that, as at test time, they come from a model that never saw those residues; for validation and CB513 residues they come from the final baseline model (seed 3026). The specialist is trained only on training residues whose two highest OOF probabilities are \texttt{H} and \texttt{G} (gap $\le 0.80$) and whose valid true label is \texttt{H} or \texttt{G}. Training uses binary cross-entropy with logits, AdamW ($\text{lr}=10^{-3}$, weight decay 0.01), mini-batches of 512 residues, and at most 20 epochs. We keep the epoch with the lowest validation loss (patience 4, seed 2026); the original checkpoint was selected at epoch 3.
+
+Routing thresholds were tuned only on the validation partition over 37 candidate rules: routing disabled, plus every combination of a maximum probability gap $\delta \in \{0.15, 0.35, 0.55, 0.80\}$, an \texttt{H}$\rightarrow$\texttt{G} threshold $\tau_G \in \{0.5, 0.6, 0.7\}$, and a \texttt{G}$\rightarrow$\texttt{H} threshold $\tau_H \in \{0.5, 0.6, 0.7\}$. Among rules that fixed at least as many validation errors as they introduced, we kept the one with the highest validation \texttt{G} F1 (ties broken by Q8, then by fewer overrides) and froze it before touching CB513: a residue is routed only if \texttt{H} and \texttt{G} are the two highest baseline probabilities and $|P(\texttt{H}) - P(\texttt{G})| \le 0.35$. A baseline \texttt{H} is overridden to \texttt{G} if $P_{\text{spec}}(\texttt{G}) > 0.50$, and a baseline \texttt{G} is overridden to \texttt{H} if $P_{\text{spec}}(\texttt{G}) < 0.30$ ($\tau_H = 0.7$); otherwise, the baseline prediction stands.
+
+\subsection{ESM-C Specialist Comparison}
+\label{sec:esmc}
+The follow-up replaces the specialist's 1,280-dimensional central ESM-2 embedding with a frozen 1,152-dimensional ESM-C 600M embedding [12]. The BiLSTM and its OOF, validation, and test probabilities are reused. Both specialist variants receive the same 40 neighboring probability values and use the same hidden layer, dropout, loss, optimizer, and selection procedure. The 44,312 training examples contain 27,745 \texttt{H} and 16,567 \texttt{G} positions; validation includes all 7,099 scored candidates, including those whose true class is outside H/G.
+
+We extract final-layer features from \texttt{biohub/ESMC-600M} (revision \texttt{45ba85f}) using the same 1,022-residue windows, 256-residue overlap, and context assignment as the ESM-2 cache. Extraction runs in fp16 on an Apple M5 GPU through PyTorch MPS; specialist training runs on the CPU. We compare matched seeds 2026, 2027, and 2028. Each head uses validation loss to select its checkpoint and the same 37-rule validation search to select its override rule. For the CB513 comparison, we preselect seed 2026 and lock the validation results before evaluating the new variant. Its selected checkpoint is epoch 9, with maximum gap 0.80, \texttt{H}$\rightarrow$\texttt{G} threshold 0.60, and \texttt{G}$\rightarrow$\texttt{H} threshold 0.30. This evaluates an ESM-C specialist paired with an ESM-2 baseline.
+
+\section{Results}
+
+\subsection{Evaluation Metrics}
+All systems are evaluated strictly over the 83,772 scored CB513 residues (\texttt{valid\_mask = True}). We report overall Q8 and Q3 accuracy (mapping \texttt{G,H,I}$\rightarrow$\texttt{H}, \texttt{B,E}$\rightarrow$\texttt{E}, \texttt{S,T,C}$\rightarrow$\texttt{C}), Q8 macro F1, Matthews correlation coefficient (MCC), and per-class \texttt{G} and \texttt{H} precision, recall, and F1. For the exploratory ESM-C comparison, we report paired percentile bootstrap intervals from 10,000 resamples of the 434 whole PDB chains, grouping repeated CB513 regions from the same chain together. These intervals describe differences for the fixed seed and selected rules. Resampling whole chains accounts for dependence among positions from the same protein; the intervals do not include training-seed variation.
+
+\subsection{Validation Sweep for Class Weighting}
+Table~\ref{tab:val_sweep} shows the validation ($\text{fold\_id}=-1$, 245,405 residues) trade-off across $\beta$. Increasing $\beta$ monotonically boosts \texttt{G} recall (45.51\% $\rightarrow$ 68.05\%) and cuts \texttt{G}$\rightarrow$\texttt{H} confusion (19.13\% $\rightarrow$ 5.92\%), but collapses \texttt{G} precision (52.96\% $\rightarrow$ 29.32\%) and overall Q8 (77.63\% $\rightarrow$ 69.65\%). Every weighted setting scored below the unweighted baseline's 48.95\% validation \texttt{G} F1; only $\beta = 0.25$ satisfied the $\le 1.0$ pp Q8 constraint.
+
+\begin{table}[t]
+\centering
+\caption{Validation Set Sweep for Class Weighting (245,405 Residues)}
+\label{tab:val_sweep}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Setting} & \textbf{Q8 (\%)} & \textbf{Q3 (\%)} & \textbf{G Prec} & \textbf{G Rec} & \textbf{G F1} & \textbf{G$\rightarrow$H} \\
+\midrule
+Baseline ($\beta=0$) & \textbf{77.63} & \textbf{86.94} & \textbf{52.96} & 45.51 & \textbf{48.95} & 19.13 \\
+Weighted ($\beta=0.25$) & 77.02 & \textbf{86.94} & 51.01 & 46.74 & 48.78 & 16.60 \\
+Weighted ($\beta=0.50$) & 75.91 & 86.45 & 41.75 & 54.59 & 47.31 & 12.15 \\
+Weighted ($\beta=1.00$) & 69.65 & 82.88 & 29.32 & \textbf{68.05} & 40.98 & \textbf{5.92} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Validation Comparison of Specialist Features}
+Table~\ref{tab:encoder_val} compares the two feature sets under the same training and selection procedure. ESM-C improves validation \texttt{G} F1 for all three seeds, with the mean rising from 49.08\% to 49.79\% (+0.71 percentage points). It also produces more net corrections in each run. With the original fixed override rule, ESM-C still improves validation \texttt{G} F1 for every seed, indicating that the observed difference is not solely due to selecting a different rule.
+
+\begin{table}[t]
+\centering
+\caption{Validation Specialist Comparison. F1 Values Are Percentages; Net Is Errors Fixed Minus New Errors.}
+\label{tab:encoder_val}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Seed} & \textbf{ESM-2 F1} & \textbf{ESM-C F1} & \textbf{Net ESM-2} & \textbf{Net ESM-C} \\
+\midrule
+2026 & 49.123 & 49.791 & $+3$ & $+148$ \\
+2027 & 49.077 & 49.805 & $+10$ & $+162$ \\
+2028 & 49.045 & 49.788 & $+1$ & $+121$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{CB513 Comparison}
+Table~\ref{tab:cb513} compares the original three systems and the exploratory ESM-C specialist on CB513. The original specialist improves \texttt{G} F1 from 47.00\% to 47.12\%, with five fewer correct Q8 predictions (63,121 vs.\ 63,126). The ESM-C configuration reaches 47.52\% \texttt{G} F1 and 75.398\% Q8 accuracy (63,162 correct predictions). This is 36 more correct predictions than the baseline and 41 more than the original specialist. Q3 is identical for both specialists because H/G switches map to the same helix category. Class weighting achieves the highest \texttt{G} recall (48.55\%) but reduces Q8 by 0.65 percentage points. Fig.~\ref{fig:delta} shows the change in correct predictions by class.
+
+\begin{table}[t]
+\centering
+\caption{CB513 Comparison (83,772 Residues). ESM-2 and ESM-C Denote Specialist Variants Paired With the Same ESM-2 Baseline.}
+\label{tab:cb513}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Metric} & \textbf{Baseline} & \textbf{Weighted} & \textbf{ESM-2} & \textbf{ESM-C} \\
+\midrule
+Q8 Accuracy (\%) & 75.355 & 74.702 & 75.349 & \textbf{75.398} \\
+Q3 Accuracy (\%) & \textbf{86.44} & 86.36 & \textbf{86.44} & \textbf{86.44} \\
+Q8 Macro F1 (\%) & 58.81 & \textbf{59.04} & 58.83 & 58.89 \\
+Q8 MCC & 0.6865 & 0.6792 & 0.6865 & \textbf{0.6870} \\
+\midrule
+\texttt{G} Precision (\%) & 46.37 & 45.49 & 46.15 & \textbf{46.83} \\
+\texttt{G} Recall (\%) & 47.64 & \textbf{48.55} & 48.13 & 48.22 \\
+\texttt{G} F1 (\%) & 47.00 & 46.97 & 47.12 & \textbf{47.52} \\
+\texttt{H} Precision (\%) & 88.76 & \textbf{90.14} & 88.84 & 88.85 \\
+\texttt{H} Recall (\%) & 93.82 & 92.02 & 93.74 & \textbf{93.89} \\
+\texttt{H} F1 (\%) & 91.22 & 91.07 & 91.23 & \textbf{91.30} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=6.4cm,
+  xbar=1.5pt, bar width=4.5pt,
+  symbolic y coords={C,T,S,E,B,I,H,G},
+  ytick=data,
+  yticklabel style={font=\scriptsize\ttfamily},
+  enlarge y limits=0.08,
+  xmin=-700, xmax=460,
+  xtick={-600,-400,-200,0,200,400},
+  xlabel={Change in correctly predicted CB513 residues vs.\ baseline},
+  ylabel={True class},
+  label style={font=\scriptsize},
+  tick label style={font=\scriptsize},
+  xmajorgrids, grid style={gray!25},
+  axis line style={gray!60},
+  tick style={gray!60},
+  axis y line*=left, axis x line*=bottom,
+  legend style={font=\scriptsize, draw=none, fill=none, at={(0.5,1.02)}, anchor=south, legend columns=3, /tikz/every even column/.append style={column sep=3pt}},
+  legend image code/.code={\draw[#1, draw=none] (0cm,-0.08cm) rectangle (0.3cm,0.08cm);},
+  reverse legend,
+  /tikz/lbl/.style={font=\tiny, fill=white, inner sep=1pt},
+]
+\addplot[fill=seriesEC, draw=none] coordinates {
+  (18,G) (18,H) (0,I) (0,B) (0,E) (0,S) (0,T) (0,C)
+};
+\addplot[fill=seriesAN, draw=none] coordinates {
+  (15,G) (-20,H) (0,I) (0,B) (0,E) (0,S) (0,T) (0,C)
+};
+\addplot[fill=seriesCW, draw=none] coordinates {
+  (28,G) (-463,H) (56,I) (27,B) (-23,E) (338,S) (70,T) (-580,C)
+};
+\draw[black!70, thin] ([yshift=10pt]axis cs:0,G) -- ([yshift=-10pt]axis cs:0,C);
+\node[lbl, anchor=west] at ([yshift=6pt]axis cs:28,G) {$+28$};
+\node[lbl, anchor=west] at (axis cs:15,G) {$+15$};
+\node[lbl, anchor=west] at ([yshift=-6pt]axis cs:18,G) {$+18$};
+\node[lbl, anchor=east] at ([yshift=6pt]axis cs:-463,H) {$-463$};
+\node[lbl, anchor=east] at (axis cs:-20,H) {$-20$};
+\node[lbl, anchor=west] at ([yshift=-6pt]axis cs:18,H) {$+18$};
+\node[lbl, anchor=west] at ([yshift=6pt]axis cs:338,S) {$+338$};
+\node[lbl, anchor=east] at ([yshift=6pt]axis cs:-580,C) {$-580$};
+\legend{ESM-C ($+36$), ESM-2 ($-5$), Weighted ($-547$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-class change in correctly predicted CB513 residues relative to the BiLSTM baseline. The ESM-C specialist gains 18 correct \texttt{G} and 18 correct \texttt{H} predictions. Both specialists change only H/G labels. The ESM-C result is an exploratory follow-up.}
+\label{fig:delta}
+\end{figure}
+
+\subsection{Baseline Confusion Matrix and Correction Audit}
+Table~\ref{tab:cm} reports the row-normalized Q8 confusion matrix of the BiLSTM baseline on CB513. While \texttt{H} recall reaches 93.8\%, only 47.6\% of true \texttt{G} residues are correctly classified, with 17.95\% (556 residues) predicted as \texttt{H}.
+
+\begin{table}[t]
+\centering
+\caption{BiLSTM Baseline Q8 Confusion Matrix on CB513 (Row \%)}
+\label{tab:cm}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{True\textbackslash Pred} & \textbf{G} & \textbf{H} & \textbf{I} & \textbf{B} & \textbf{E} & \textbf{S} & \textbf{T} & \textbf{C} \\
+\midrule
+\textbf{G} & \textbf{47.6} & 17.9 & 0.3 & 0.1 & 2.9 & 2.1 & 16.3 & 12.7 \\
+\textbf{H} & 1.7 & \textbf{93.8} & 0.3 & 0.0 & 0.5 & 0.2 & 1.9 & 1.5 \\
+\textbf{I} & 1.7 & 47.9 & \textbf{40.7} & 0.0 & 1.1 & 1.9 & 5.1 & 1.7 \\
+\textbf{B} & 2.4 & 3.8 & 0.0 & \textbf{13.5} & 20.5 & 7.4 & 7.2 & 45.2 \\
+\textbf{E} & 0.3 & 0.8 & 0.0 & 0.2 & \textbf{86.4} & 1.5 & 0.9 & 9.8 \\
+\textbf{S} & 2.9 & 4.6 & 0.1 & 0.2 & 5.7 & \textbf{38.9} & 15.7 & 31.8 \\
+\textbf{T} & 6.8 & 12.3 & 0.2 & 0.0 & 2.6 & 5.1 & \textbf{60.4} & 12.6 \\
+\textbf{C} & 1.6 & 2.9 & 0.0 & 0.4 & 11.1 & 7.0 & 4.6 & \textbf{72.4} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:audit} distinguishes the initial candidate screen, the final rule, and actual label changes. The original specialist screens 2,229 scored positions with H/G as the top two choices and gap $\le 0.80$; 927 satisfy its final gap $\le 0.35$, and 84 change label. Of these changes, 28 fix an error (20 true \texttt{G}, 8 true \texttt{H}), 33 introduce an error (5 true \texttt{G}, 28 true \texttt{H}), and 23 stay wrong because their true label is outside H/G. The net effects are $+15$ correct \texttt{G} and $-20$ correct \texttt{H}, or five fewer correct Q8 predictions. The validation condition of fixes $\ge$ new errors (95 vs.\ 92) did not carry over to CB513 (28 vs.\ 33).
+
+The ESM-C rule permits all 2,229 screened positions to be considered and changes 127 labels. It fixes 67 errors (27 true \texttt{G}, 40 true \texttt{H}) and introduces 31 (9 true \texttt{G}, 22 true \texttt{H}); 29 changes stay wrong. The net effects are $+18$ correct predictions in each of \texttt{G} and \texttt{H}. True \texttt{G}$\rightarrow$\texttt{H} errors fall from the baseline's 556 to 538, while true \texttt{H}$\rightarrow$\texttt{G} errors fall from 437 to 419.
+
+\begin{table}[t]
+\centering
+\caption{Specialist Correction Audit on Scored CB513 Positions}
+\label{tab:audit}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}Yrr@{}}
+\toprule
+\textbf{Outcome} & \textbf{ESM-2} & \textbf{ESM-C} \\
+\midrule
+Initial H/G candidates screened & 2,229 & 2,229 \\
+Positions eligible under final gap rule & 927 & 2,229 \\
+Labels changed & 84 & 127 \\
+Beneficial (fixed baseline error) & 28 & 67 \\
+Harmful (introduced new error) & 33 & 31 \\
+Unresolved (true label outside H/G) & 23 & 29 \\
+Net correct \texttt{G} predictions & $+15$ & $+18$ \\
+Net correct \texttt{H} predictions & $-20$ & $+18$ \\
+Net correct Q8 predictions & $-5$ & $+36$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For ESM-C minus the original specialist, the 95\% PDB-chain bootstrap interval is $[-0.013, +0.834]$ percentage points for \texttt{G} F1 and $[+0.019, +0.081]$ for Q8 accuracy. The \texttt{G} interval includes zero, so the observed gain does not establish a reliable improvement across proteins. These intervals are conditional on seed 2026 and the fixed validation-selected rules.
+
+\subsection{H/G Boundary Audit and Qualitative Case Studies}
+Following SecNet's structural subclass analysis [2] and the companion census of loops, turns, and $3_{10}$ helices [11], which treats short \texttt{G} stretches adjoining \texttt{H} (e.g., \texttt{HHHHGGG}) as distortions of $\alpha$-helices rather than loop segments, Table~\ref{tab:boundary} reports \texttt{G} recall on contiguous \texttt{G} stretches abutting \texttt{H} segments (primary definition: 555 scored residues) and on terminal \texttt{G} residues in direct contact with \texttt{H} (sensitivity definition: 171 residues). E2B-AuditNet changes boundary recall by only two residues in each direction: $+2$ on full abutting stretches (42.16\% $\rightarrow$ 42.52\%) and $-2$ at direct-contact interfaces (39.18\% $\rightarrow$ 38.01\%).
+
+\begin{table}[t]
+\centering
+\caption{Original Three-System CB513 H/G Boundary Recall Audit. E2B-AuditNet Uses the ESM-2 Specialist.}
+\label{tab:boundary}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Model} & \textbf{Whole Stretch (555)} & \textbf{Direct Contact (171)} \\
+\midrule
+BiLSTM Baseline & 234 / 555 (42.16\%) & 67 / 171 (39.18\%) \\
+Class-Weighted ($\beta=0.25$) & \textbf{242 / 555 (43.60\%)} & \textbf{70 / 171 (40.94\%)} \\
+E2B-AuditNet & 236 / 555 (42.52\%) & 65 / 171 (38.01\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The original ESM-2 specialist's behavior is illustrated by two CB513 examples:
+\begin{itemize}
+\item \textbf{Beneficial Fix (Human CD4, PDB \texttt{3CD4} chain A, pos.\ 62):} Across positions 60--64 (\texttt{SLWDQ}), the baseline scored pos.\ 62 as \texttt{H} (48.8\%) over \texttt{G} (40.5\%). Using ESM-2 and the 5-residue window, the specialist correctly flipped pos.\ 62 to \texttt{G}.
+\item \textbf{Harmful Override (PDB \texttt{1CHM} chain B, pos.\ 88):} Inside a contiguous \texttt{HHHHH} segment (pos.\ 85--89), the specialist over-corrected pos.\ 88 from \texttt{H} to \texttt{G}, introducing a false \texttt{G} call.
+\end{itemize}
+
+\section{Discussion}
+The original comparison shows different trade-offs for class weighting and specialist correction. Class weighting finds 28 additional true \texttt{G} residues but adds 95 false \texttt{G} calls and lowers Q8 accuracy by 0.65 percentage points. The ESM-2 specialist changes fewer predictions and raises \texttt{G} F1 from 47.00\% to 47.12\%, but its 15 additional correct \texttt{G} predictions are offset by 20 lost correct \texttt{H} predictions. Its Q8 accuracy decreases by approximately 0.006 percentage points, corresponding to five fewer correct predictions. The original boundary audit also shows mixed results, with two additional correct \texttt{G} residues across whole adjoining stretches and two fewer at direct H/G contacts.
+
+The ESM-C follow-up improves the observed correction trade-off. Validation \texttt{G} F1 increases under all three matched seeds, and the primary CB513 configuration improves both \texttt{G} and \texttt{H} counts by 18 relative to the baseline. It produces 41 more correct predictions than the original specialist and raises \texttt{G} F1 by 0.40 percentage points. Much of this improvement comes from preserving and recovering \texttt{H} predictions, while the additional net gain in true \texttt{G} is three residues. The fixed-rule validation comparison supports investigating the representation itself, although the reported CB513 result also uses a separately validation-selected routing rule.
+
+Several limitations remain. First, CB513 had already been inspected when we proposed the ESM-C experiment; it therefore provides an exploratory comparison. The three-seed results concern validation, while CB513 results use the preselected seed 2026. The whole-chain bootstrap addresses dependence among positions within each PDB chain, but its intervals omit training-seed and rule-selection uncertainty. The interval for the \texttt{G} F1 difference includes zero. Second, the initial baseline and class-weighted results use single training seeds, and every configuration is evaluated on one benchmark. Third, the original boundary audit and qualitative examples describe the ESM-2 specialist; we have not established an ESM-C boundary improvement. Finally, the override procedure swaps the baseline's top two scores and does not produce calibrated posterior probabilities. The boundary definitions are reproducible operationalizations of SecNet's description [2], [11].
+
+The next step is to evaluate the frozen configurations on an additional independent dataset, such as CASP12 or TS115. Repeating test evaluation across training seeds would show how sensitive the comparison is to initialization. A validation comparison of class-weighted specialist training could also test whether stronger emphasis on \texttt{G} examples yields useful gains without excessive false \texttt{G} calls.
+
+\section{Team Contribution}
+Table~\ref{tab:contrib} lists each member's pipeline role and summarizes their contribution across the five rubric components (maximum score of 10 per component). All six members contributed equitably across their assigned pipeline, modeling, evaluation, and reporting responsibilities.
+
+\begin{table}[t]
+\centering
+\caption{Team Contribution Breakdown (Max 10 per Component)}
+\label{tab:contrib}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{@{}L{1.55cm}Yccccc@{}}
+\toprule
+\textbf{Member} & \textbf{Role and Main Work} & \textbf{Mt.} & \textbf{Rel.} & \textbf{Rep.} & \textbf{Code} & \textbf{Tr.} \\
+\midrule
+Leo Kao & Role 2: ESM-2 embeddings and data loader & 10 & 10 & 10 & 10 & 10 \\
+En Shuo Zhang & Role 1: data parsing, MMseqs2 leakage control, and splits & 10 & 10 & 10 & 10 & 10 \\
+Amine Ait El Amiri & Role 5: H/G specialist, routing, and ESM-C experiment & 10 & 10 & 10 & 10 & 10 \\
+Aryan Bista & Role 4: class-weighted baseline & 10 & 10 & 10 & 10 & 10 \\
+Sujal Choukse & Role 3: BiLSTM baseline and OOF & 10 & 10 & 10 & 10 & 10 \\
+Tenzin Lama & Role 6: evaluation and error audit & 10 & 10 & 10 & 10 & 10 \\
+\bottomrule
+\end{tabularx}
+\\[2pt]
+\parbox{\columnwidth}{\scriptsize Mt.\ = meetings; Rel.\ = related study; Rep.\ = report; Tr.\ = model training.}
+\end{table}
+
+\IEEEtriggeratref{3}
+\begin{thebibliography}{12}
+\setlength{\itemsep}{1pt}
+\footnotesize
+\bibitem{b1} W. Kabsch and C. Sander, ``Dictionary of protein secondary structure: pattern recognition of hydrogen-bonded and geometrical features,'' \textit{Biopolymers}, vol. 22, no. 12, pp. 2577--2637, Dec. 1983.
+\bibitem{b2} M. Shapovalov, R. L. Dunbrack Jr., and S. Vucetic, ``Multifaceted analysis of training and testing convolutional neural networks for protein secondary structure prediction,'' \textit{PLOS ONE}, vol. 15, no. 5, p. e0232528, May 2020.
+\bibitem{b3} Z. Lin \textit{et al.}, ``Evolutionary-scale prediction of atomic-level protein structure with a language model,'' \textit{Science}, vol. 379, no. 6637, pp. 1123--1130, Mar. 2023.
+\bibitem{b4} Meta Fundamental AI Research (FAIR), ``Evolutionary Scale Modeling (ESM),'' GitHub repository, 2023. [Online]. Available: \url{https://github.com/facebookresearch/esm}.
+\bibitem{b5} D. D. Droba, A. Banu, M. I. Sami, R. Hossain, and M. Chowdhury, ``Hybrid deep learning model (E2BNet) combining ESM2 and BiLSTM for 8-state protein secondary structure prediction,'' \textit{Discover Applied Sciences}, vol. 8, art. 681, 2026.
+\bibitem{b6} M. S. Klausen \textit{et al.}, ``NetSurfP-2.0: Improved prediction of protein structural features by integrated deep learning,'' \textit{Proteins: Structure, Function, and Bioinformatics}, vol. 87, no. 6, pp. 520--527, Jun. 2019.
+\bibitem{b7} M. H. H{\o}ie \textit{et al.}, ``NetSurfP-3.0: accurate and fast prediction of protein structural features by protein language models and deep learning,'' \textit{Nucleic Acids Research}, vol. 50, no. W1, pp. W510--W515, Jul. 2022.
+\bibitem{b8} X. Zhang \textit{et al.}, ``Multistage combination classifier augmented model for protein secondary structure prediction,'' \textit{Frontiers in Genetics}, vol. 13, art. 769828, May 2022.
+\bibitem{b9} W. Yang, Z. Hu, L. Zhou, and Y. Jin, ``Protein secondary structure prediction using a lightweight convolutional network and label distribution aware margin loss,'' \textit{Knowledge-Based Systems}, vol. 237, art. 107771, Feb. 2022.
+\bibitem{b10} W. Alanazi, D. Meng, and G. Pollastri, ``Porter 6: Protein secondary structure prediction by leveraging pre-trained language models (PLMs),'' \textit{International Journal of Molecular Sciences}, vol. 26, no. 1, art. 130, Jan. 2025.
+\bibitem{b11} M. Shapovalov, S. Vucetic, and R. L. Dunbrack Jr., ``A new clustering and nomenclature for beta turns derived from high-resolution protein structures,'' \textit{PLOS Computational Biology}, vol. 15, no. 3, p. e1006844, Mar. 2019.
+\bibitem{b12} EvolutionaryScale, ``ESM Cambrian: Revealing the mysteries of proteins with unsupervised learning,'' Dec. 2024. [Online]. Available: \url{https://www.evolutionaryscale.ai/blog/esm-cambrian}. Accessed: Dec. 9, 2026.
+\end{thebibliography}
+
+\end{document}

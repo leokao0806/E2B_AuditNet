@@ -1,0 +1,21 @@
+{
+  "validation_checkpoints_reloaded": [
+    "esm2/2026",
+    "esm2/2027",
+    "esm2/2028",
+    "esmc600m/2026",
+    "esmc600m/2027",
+    "esmc600m/2028"
+  ],
+  "CB513_metrics_recomputed_independently": true,
+  "original_experiment_script_sha256": "fb7d376c2a513d5f89c235a3f2565a0e86be046e032b6b3ff1b23594ba94c8a1",
+  "published_script_sha256": "c9ab9b00b6686e695d1ca4b3f923789a0f691773e3dd788e418368211faa2c2e",
+  "shared_cache_preparation_regression_tests": 2,
+  "repository_tests_passed": 78,
+  "portability_replay": "Extraction resume, cached training comparison, and frozen CB513 evaluation reproduced the recorded results after removing the local cache dependency",
+  "report_pdf_sha256": "61925b26c1037c9441b68fbd2ee8d14c032f213b7d73a051f567b88a716e0324",
+  "fresh_seed_2026_fits_match_recorded_weights_and_metrics": [
+    "esm2",
+    "esmc600m"
+  ]
+}
